@@ -1,225 +1,342 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:wink/core/common/view_models/grid_layout_view_model.dart';
-import 'package:wink/core/common/view_models/section_heading_view_model.dart';
-import 'package:wink/core/common/widgets/section_heading.dart' show SectionHeading;
-import 'package:wink/core/common/widgets/vertical_product_card.dart';
-import 'package:wink/core/cubits/banner_carousel_slider_cubit_cubit/banner_carousel_slider_cubit.dart';
-import 'package:wink/core/utils/constants/colors.dart';
-import 'package:wink/core/utils/helpers/helper_functions.dart';
-import 'package:wink/core/utils/service_locator/service_locator.dart';
-import 'package:wink/features/auth/presentation/widgets/grid_layout.dart';
-import 'package:wink/features/shop/presentation/controller/shop_cubit.dart';
-import 'package:wink/features/shop/presentation/views/all_products_view.dart';
-import 'package:wink/features/shop/presentation/widgets/home_header_section.dart';
-import 'package:wink/features/shop/presentation/widgets/promo_banner_carousel_slider.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wink/features/shop/presentation/views/BodyScanView.dart';
+import 'package:wink/features/shop/presentation/views/ai_stylist_view.dart';
+import 'package:wink/features/shop/presentation/views/all_brands_view.dart';
 
-// Aquí importa tus paquetes reales del proyecto para banners, productos, etc.
+import 'package:wink/features/shop/presentation/views/my_ward_dropview.dart';
+import 'package:wink/features/shop/presentation/widgets/quick_access_icon_button.dart';
 
-const Color babyPinkUltraLight = Color(0xFFFFF0F1); // Más clarito aún
-const Color softGold = Color(0xFFFFD700);
-
-class NewHomeView extends StatelessWidget {
+class NewHomeView extends StatefulWidget {
   const NewHomeView({super.key});
+
+  @override
+  State<NewHomeView> createState() => _NewHomeViewState();
+}
+
+class _NewHomeViewState extends State<NewHomeView> {
+  String? userPhotoPath;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: babyPinkUltraLight,
+      backgroundColor: const Color(0xFFF8F8F8),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: const EdgeInsets.symmetric(vertical: 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // --- Header y banners originales ---
-              const HomeHeaderSection(),
-              const SizedBox(height: 16),
-              BlocProvider(
-                create: (context) => BannerCarouselSliderCubit(),
-                child: const PromoBannerCarouselSlider(),
-              ),
-              const SizedBox(height: 24),
-
-              // --- Sección accesos rápidos ---
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  "Accesos rápidos",
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Grid con accesos rápidos (sin scroll interno para evitar overflow)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: GridView.count(
-                  physics: const NeverScrollableScrollPhysics(),
-                  shrinkWrap: true,
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 20,
-                  mainAxisSpacing: 20,
+              // Header con saludo y avatar
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
                   children: [
-                    QuickAccessButton(
-                      icon: Icons.question_mark,
-                      label: "¿Qué me pongo?",
-                      onPressed: (){nextPage();},
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundImage: AssetImage("assets/images/reviews/review_profile_image_2.jpeg"),
                     ),
-                    QuickAccessButton(
-                      icon: Icons.auto_awesome,
-                      label: "AI Stylist",
-                      onPressed: (){nextPage();},
-                    ),
-                    QuickAccessButton(
-                      icon: Icons.favorite_border,
-                      label: "Favoritos",
-                      onPressed: (){nextPage();},
-                    ),
-                    QuickAccessButton(
-                      icon: Icons.store,
-                      label: "Tiendas",
-                      onPressed: (){nextPage();},
-                    ),
-                    QuickAccessButton(
-                      icon: Icons.search,
-                      label: "Buscar prenda",
-                      onPressed: (){nextPage();},
-                    ),
-                    QuickAccessButton(
-                      icon: Icons.checkroom,
-                      label: "Mi Armario",
-                      onPressed: (){nextPage();},
-                    ),
-                    QuickAccessButton(
-                      icon: Icons.add_photo_alternate,
-                      label: "Publicar outfit",
-                      onPressed: (){nextPage();},
-                    ),
+                    SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text("Hola que tal,", style: TextStyle(fontSize: 12.5, color: Colors.black54)),
+                        Text("¿Estas lista para probar\n un nuevo look?", style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                      ],
+                    )
                   ],
                 ),
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
 
-              // --- Productos originales ---
+              // Buscador
               Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: SectionHeading(
-                  sectionHeadingModel: SectionHeadingModel(
-                    title: "Top Rated Products",
-                    showActionButton: true,
-                    textColor: TColors.primary,
-                    actionButtonOnPressed: () {
-                      THelperFunctions.navigateToScreen(
-                        context,
-                        BlocProvider(
-                          create: (context) => getIt<ShopCubit>()
-                            ..getSortedProducts(sortBy: 'rating', sortType: "desc"),
-                          child: const AllProductsView(),
-                        ),
-                      );
-                    },
-                    actionButtonTitle: "View All",
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const TextField(
+                    decoration: InputDecoration(
+                      border: InputBorder.none,
+                      hintText: "Search...",
+                      icon: Icon(Icons.search, color: Colors.black26),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-              BlocBuilder<ShopCubit, ShopState>(
-                builder: (context, state) {
-                  if (state is ShopError) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(state.error.message),
-                    );
-                  }
-                  if (state is ShopSortedProductsLoaded) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: GridLayout(
-                        gridLayoutModel: GridLayoutModel(
-                          itemCount: state.productsList.length,
-                          itemBuilder: (context, index) {
-                            return VerticalProductCard(
-                            index: index,
-                              product: state.productsList[index],
-                            );
-                          },
-                          mainAxisExtent: 288,
-                        ),
-                      ),
-                    );
-                  }
-                  return const NewHomeView();
-                },
+
+              const SizedBox(height: 20),
+
+              // Banners
+              SizedBox(
+                height: 180,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  children: [
+                    _buildBanner('assets/images/banners/banner1.png', "Sneakers\nof the week"),
+                    const SizedBox(width: 12),
+                    _buildBanner('assets/images/banners/banner2.png', "Dress\nof the week"),
+                  ],
+                ),
               ),
-              const SizedBox(height: 32),
+
+              const SizedBox(height: 30),
+
+              // Accesos Rápidos
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: Text(
+                  "Accesos rápidos",
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              SizedBox(
+                height: 155,
+                
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  children: [
+                    QuickAccessIconButton(
+  iconPath: "assets/icons/quick_access/star.png",
+  label: "Wink (IA)",
+  onPressed: () async {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AIStylistView()),
+    );
+  },
+),
+
+
+                    QuickAccessIconButton(
+                      iconPath: "assets/icons/quick_access/heart.png",
+                      label: "Favoritos",
+                      onPressed: () {},
+                    ),
+                    QuickAccessIconButton(
+                      iconPath: "assets/icons/quick_access/shop.png",
+                      label: "Tiendas",
+                      onPressed: () {
+                        Navigator.push(context, MaterialPageRoute(builder: (_) => const AllBrandsView()));
+                      },
+                    ),
+                    // QuickAccessIconButton(
+                    //   iconPath: "assets/icons/quick_access/search.png",
+                    //   label: "Buscar",
+                    //   onPressed: () {},
+                    // ),
+                    
+                    QuickAccessIconButton(
+  iconPath: "assets/icons/quick_access/wardrobe.png",
+  label: "Mi Armario",
+  onPressed: () async {
+    final prefs = await SharedPreferences.getInstance();
+    final userPhoto = prefs.getString('user_photo_path');
+
+    if (userPhoto != null && userPhoto.isNotEmpty) {
+      // ✅ Ya tiene foto guardada, ir directo
+      Navigator.push(context, MaterialPageRoute(builder: (_) => MyClosetView()));
+    } else {
+      // 🚫 No tiene foto: mostrar modal para subirla
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (BuildContext context) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: const Text(
+              "Sube tu foto",
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  "Debes subir una foto para poder probar tus outfits.",
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFC857D),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.upload, color: Colors.white),
+                  label: const Text(
+                    "Elegir foto",
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  onPressed: () async {
+                    final picker = ImagePicker();
+                    final picked = await picker.pickImage(source: ImageSource.gallery);
+
+                    if (picked != null) {
+                      // Guardar ruta local de la imagen
+                      await prefs.setString('user_photo_path', picked.path);
+
+                      // Cerrar el diálogo
+                      Navigator.pop(context);
+
+                      // Mostrar un pequeño snackbar o mensaje
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text("Foto subida correctamente ✅"),
+                          backgroundColor: Color(0xFFFC857D),
+                        ),
+                      );
+
+                      // Ir a MyClosetView automáticamente
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => MyClosetView()),
+                      );
+                    }
+                  },
+                ),
+                ElevatedButton.icon(
+  icon: const Icon(Icons.camera_alt),
+  label: const Text("Escanear rostro y cuerpo ✨"),
+  onPressed: () async {
+    // Ir al flujo de escaneo
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => BodyScanView()),
+    );
+  },
+),
+
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text(
+                    "Cancelar",
+                    style: TextStyle(color: Colors.black54),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+  },
+),
+QuickAccessIconButton(
+                      iconPath: "assets/icons/quick_access/upload.png",
+                      label: "Publicar Outfit",
+                      onPressed: () {
+                        Navigator.push(context, MaterialPageRoute(builder: (_) =>  MyClosetView()));
+                      },
+                    ),
+
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 30),
+
+              // Categorías
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 20),
+                child: Text(
+                  "Categorías",
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  children: [
+                    _buildCategoryCard('assets/images/categories/cat1.png', "ACCESORIES"),
+                    const SizedBox(height: 16),
+                    _buildCategoryCard('assets/images/categories/cat2.png', "PANTS"),
+                    const SizedBox(height: 16),
+                    _buildCategoryCard('assets/images/categories/cat3.png', "SHOES"),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
-  
-  void nextPage() {}
-}
 
-class QuickAccessButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
-
-  const QuickAccessButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Ajusta tamaño y texto para evitar overflow
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(20),
-      child: Column(
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: softGold, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: softGold.withOpacity(0.3),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            padding: const EdgeInsets.all(18), // un poco menos padding
-            child: Icon(icon, size: 28, color: softGold), // ícono un poco más pequeño
+  Widget _buildBanner(String imagePath, String text) {
+    return Stack(
+      alignment: Alignment.centerLeft,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: Image.asset(
+            imagePath,
+            width: 300,
+            height: 150,
+            fit: BoxFit.cover,
           ),
-          const SizedBox(height: 6),
-          Text(
-            label,
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Text(
+            text,
             style: const TextStyle(
-              fontSize: 12, // tamaño un poco menor
+              fontSize: 22,
               fontWeight: FontWeight.w600,
-              color: Colors.black87,
+              color: Colors.white,
+              height: 1.3,
             ),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCategoryCard(String imagePath, String title) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Image.asset(
+            imagePath,
+            width: double.infinity,
+            height: 100,
+            fit: BoxFit.cover,
+          ),
+          Container(
+            width: double.infinity,
+            height: 100,
+            color: Colors.black.withOpacity(0.3),
+          ),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+              letterSpacing: 1.5,
+            ),
           ),
         ],
       ),
     );
-
   }
-
 }

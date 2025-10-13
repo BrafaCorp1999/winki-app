@@ -3,17 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>API_KEY</key>
-	<string>AIzaSyBstNqdkujdhae5wxjSGexf1l6vOVPyoiM</string>
+	<string>AIzaSyCQ0S15hgHNaBcuIThn2oq8t3AoJzxvVM0</string>
 	<key>GCM_SENDER_ID</key>
-	<string>772445374177</string>
+	<string>934236600317</string>
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
 	<string>com.brafacorp.wink</string>
 	<key>PROJECT_ID</key>
-	<string>wink-e636d</string>
+	<string>wink-e51d9</string>
 	<key>STORAGE_BUCKET</key>
-	<string>wink-e636d.firebasestorage.app</string>
+	<string>wink-e51d9.firebasestorage.app</string>
 	<key>IS_ADS_ENABLED</key>
 	<false></false>
 	<key>IS_ANALYTICS_ENABLED</key>
@@ -25,8 +25,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:772445374177:ios:1ecc56d1d7692ed7f3d9a0</string>
-	<key>DATABASE_URL</key>
-	<string>https://wink-e636d-default-rtdb.firebaseio.com</string>
+	<string>1:934236600317:ios:aa350b7b2b08434e484b94</string>
 </dict>
 </plist>

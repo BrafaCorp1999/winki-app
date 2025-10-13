@@ -3,13 +3,13 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
+//import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 
 class AuthController {
   final _auth = FirebaseAuth.instance;
   final _firebaseAuth = FirebaseAuth.instance;
-  final _firebaseStorage = FirebaseStorage.instance;
+  //final _firebaseStorage = FirebaseStorage.instance;
   final _firestore = FirebaseFirestore.instance;
 
   // Registro de usuario con correo y contraseña
@@ -114,11 +114,11 @@ class AuthController {
     }
   }
 
-  Future<String> uploadProfilePicture(String uid, File image) async {
-    final ref = _firebaseStorage.ref().child('profile_pictures/$uid');
-    final uploadTask = await ref.putFile(image);
-    return await uploadTask.ref.getDownloadURL();
-  }
+  // Future<String> uploadProfilePicture(String uid, File image) async {
+  //   //final ref = _firebaseStorage.ref().child('profile_pictures/$uid');
+  //   //final uploadTask = await ref.putFile(image);
+  //  // return await uploadTask.ref.getDownloadURL();
+  // }
 
   Future<void> saveClientDetailsToFirestore(
       String corp, String uid, String name,String password, String phoneNumber, String imageUrl,String nickName, String uid2,String entity_individual,String business,String tax,String address,String city_state_zip,String nit_social,) async {

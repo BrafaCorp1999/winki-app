@@ -1,9 +1,15 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:http_parser/http_parser.dart';
 import 'package:flutter/material.dart';
-import 'package:wink/core/utils/constants/colors.dart';
-import 'package:wink/core/utils/constants/text_strings.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wink/features/shop/presentation/views/BodyScanView.dart';
 import 'package:wink/features/shop/presentation/views/ai_result_view.dart';
-import 'package:wink/services/gemini_service.dart';
-import 'package:wink/services/unsplash_service.dart';
+import 'package:wink/features/shop/presentation/widgets/custom_pill_appbar.dart';
+import 'package:wink/services/image_generator_service.dart';
+import 'package:wink/services/openai_service.dart';
 
 class AIStylistView extends StatefulWidget {
   const AIStylistView({super.key});
@@ -13,16 +19,9 @@ class AIStylistView extends StatefulWidget {
 }
 
 class _AIStylistViewState extends State<AIStylistView> {
-  final Color babyPink = const Color(0xFFF5DDD8);
-  final Color softGold = const Color(0xFFD4B170);
-  final Color winkBlack = const Color.fromARGB(255, 176, 163, 163);
-  final Color lightFrenchBeige = const Color.fromARGB(255, 248, 211, 183); // Fondo principal
-final Color bittersweetShimmer = const Color(0xFFBA4353); // Encabezados y elementos destacados
-final Color oliveDrabCamouflage = const Color.fromARGB(100, 158, 143, 47);// Botones principales (marrón)
-final Color citron = const Color(0xFFAD9F22); // Color secundario/acentos
-final Color od = const Color.fromARGB(10, 85, 73, 64);
-final Color crema = const Color.fromARGB(1, 253, 252, 246);
-final Color crema2 = Color.fromARGB(0, 233, 218, 182);
+  String? userPhotoPath;
+
+  final Color lightFrenchBeige = const Color.fromARGB(255, 248, 211, 183);
 
   String? occasion;
   String? style;
@@ -38,75 +37,215 @@ final Color crema2 = Color.fromARGB(0, 233, 218, 182);
     'amarillo', 'beige', 'gris', 'rosado', 'marrón'
   ];
 
-  void submit() async {
-    if (occasion == null || style == null || climate == null) return;
+  String BACKEND_URL = "https://wink-backend-1jao.onrender.com/api";
+  bool _isLoading = false;
 
-    final colorPreference = selectedColors.isNotEmpty 
-      ? selectedColors.join(', ') 
+  @override
+  void initState() {
+    super.initState();
+    _loadUserPhoto();
+  }
+
+  Future<void> _loadUserPhoto() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      userPhotoPath = prefs.getString('userPhotoPath');
+    });
+  }
+
+  String getMimeType(String path) {
+  final ext = path.split('.').last.toLowerCase();
+  switch (ext) {
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'png':
+      return 'image/png';
+    case 'webp':
+      return 'image/webp';
+    default:
+      return 'image/jpeg'; // fallback seguro
+  }
+}
+
+  bool isUserPhotoValid(String? path) {
+    if (path == null) return false;
+    final file = File(path);
+    if (!file.existsSync()) return false;
+    final sizeMB = file.lengthSync() / (1024 * 1024);
+    final ext = path.split('.').last.toLowerCase();
+    if (!(ext == 'jpg' || ext == 'jpeg' || ext == 'png')) return false;
+    if (sizeMB > 10) return false;
+    return true;
+  }
+Future<void> _showUploadPhotoDialog() async {
+  final picker = ImagePicker();
+  final prefs = await SharedPreferences.getInstance();
+
+  await showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => AlertDialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+      title: const Text("Sube tu foto", style: TextStyle(fontWeight: FontWeight.bold)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            "Debes subir una foto para generar tu outfit.",
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton.icon(
+            icon: const Icon(Icons.upload),
+            label: const Text("Elegir de galería"),
+            onPressed: () async {
+              final picked = await picker.pickImage(source: ImageSource.gallery);
+              if (picked != null) {
+                await prefs.setString('user_photo_path', picked.path);
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text("Foto subida correctamente ✅")),
+                );
+              }
+            },
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton.icon(
+  icon: const Icon(Icons.camera_alt),
+  label: const Text("Escanear rostro y cuerpo ✨"),
+  onPressed: () async {
+    // Ir al flujo de escaneo
+    Navigator.pop(context);
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => BodyScanView()),
+    );
+  },
+),
+        ],
+      ),
+    ),
+  );
+}
+
+  Future<void> submit() async {
+  final prefs = await SharedPreferences.getInstance();
+  final userPhotoPath = prefs.getString('user_photo_path');
+
+  // 1️⃣ Validación de foto
+  if (userPhotoPath == null || !File(userPhotoPath).existsSync()) {
+    // Mostrar modal para subir foto si no existe
+    _showUploadPhotoDialog();
+    return;
+  }
+
+  // 2️⃣ Validar extensión y tamaño
+  if (!isUserPhotoValid(userPhotoPath)) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text("La foto del usuario no es válida (jpg/jpeg/png, max 10MB)."),
+      ),
+    );
+    return;
+  }
+
+  // 3️⃣ Generar prompt
+  final colorPreference = selectedColors.isNotEmpty
+      ? selectedColors.join(', ')
       : "cualquiera";
 
-    final prompt = "Sugiere un outfit para una ocasión '$occasion', con estilo '${style == "Otro" ? otherStyle : style}', en clima '$climate'. Preferencia de colores: $colorPreference. Máximo de 3-4 líneas resumido";
+  final prompt = """
+Genera un outfit moderno para una ocasión '$occasion',
+estilo '${style == "Otro" ? otherStyle : style}',
+clima '$climate',
+con colores preferidos: $colorPreference.
+Máximo 2-3 líneas de texto descriptivo.
+""";
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
+  // 4️⃣ Mostrar loader
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const Center(child: CircularProgressIndicator()),
+  );
 
-    try {
-      final outfitText = await GeminiService.getOutfitRecommendation(prompt);
-      final images = await UnsplashService.searchImages(
-        style: style!,
-        occasion: occasion!,
-        climate: climate!,
-        colorPreference: colorPreference,
-      );
+  try {
+    final uri = Uri.parse('$BACKEND_URL/generate-image');
+    debugPrint("[🎨] Enviando solicitud al backend: ${uri.toString()}");
+    debugPrint("[📤] Imagen enviada: $userPhotoPath");
+    debugPrint("[📤] Prompt: $prompt");
 
-      if (mounted) {
-        Navigator.pop(context);
+    final request = http.MultipartRequest('POST', uri);
+    request.files.add(
+  await http.MultipartFile.fromPath(
+    'person_image',
+    userPhotoPath!,
+    contentType: MediaType(
+      getMimeType(userPhotoPath!).split('/')[0],
+      getMimeType(userPhotoPath!).split('/')[1],
+    ),
+  ),
+);
+    request.fields['prompt'] = prompt;
+
+    final response = await request.send();
+    final resBody = await response.stream.bytesToString();
+    debugPrint("[📥] Respuesta cruda del backend: $resBody");
+
+    Navigator.pop(context); // cerrar loader
+
+    if (response.statusCode == 200) {
+      final data = jsonDecode(resBody);
+      final imageBase64 = data['image']?.split(',').last;
+      final textDescription = data['text'] ?? "";
+
+      if (imageBase64 != null) {
+        final imageBytes = base64Decode(imageBase64);
+
         Navigator.push(
           context,
           MaterialPageRoute(
             builder: (_) => AIResultView(
-              recommendation: outfitText,
-              imageUrls: images,
+              recommendation: textDescription,
+              images: [imageBytes],
             ),
           ),
         );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("No se recibió imagen del backend.")),
+        );
       }
-    } catch (e) {
-      Navigator.pop(context);
-      showDialog(
-        context: context,
-        builder: (_) => AlertDialog(
-          title: const Text("Error"),
-          content: Text("Ocurrió un error: $e"),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Cerrar"),
-            ),
-          ],
-        ),
+    } else {
+      debugPrint("[❌] Error del backend: ${response.statusCode}");
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error generando outfit: ${response.statusCode}")),
       );
     }
+  } catch (e) {
+    Navigator.pop(context);
+    debugPrint("[❌] Error general en generación IA: $e");
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text("Ocurrió un error generando el outfit: $e")),
+    );
   }
+}
+
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color.fromARGB(255, 253, 252, 246),
-      appBar: AppBar(
-        title: const Text("AI Stylist"),
-        backgroundColor: Color.fromARGB(100, 158, 143, 47),
-       
-      ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Ocasión
+            const CustomPillAppBar(title: "Wink IA"),
+
             _buildQuestionSection(
               title: "¿Para qué ocasión es el outfit?",
               options: ["Casual", "Fiesta", "Trabajo", "Cena", "Otro"],
@@ -117,11 +256,7 @@ final Color crema2 = Color.fromARGB(0, 233, 218, 182);
                     context: context,
                     title: "Especifica la ocasión",
                     controller: _otherOccasionController,
-                    onSave: () {
-                      setState(() {
-                        occasion = _otherOccasionController.text;
-                      });
-                    },
+                    onSave: () => setState(() => occasion = _otherOccasionController.text),
                   );
                 } else {
                   setState(() => occasion = value);
@@ -131,7 +266,6 @@ final Color crema2 = Color.fromARGB(0, 233, 218, 182);
 
             const SizedBox(height: 10),
 
-            // Estilo
             _buildQuestionSection(
               title: "¿Qué estilo prefieres?",
               options: ["Urbano", "Elegante", "Minimalista", "Streetwear", "Otro"],
@@ -157,7 +291,6 @@ final Color crema2 = Color.fromARGB(0, 233, 218, 182);
 
             const SizedBox(height: 10),
 
-            // Clima
             _buildQuestionSection(
               title: "¿Cómo está el clima?",
               options: ["Frío", "Templado", "Cálido"],
@@ -167,7 +300,6 @@ final Color crema2 = Color.fromARGB(0, 233, 218, 182);
 
             const SizedBox(height: 10),
 
-            // Colores
             const Text(
               "¿Colores preferidos?",
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
@@ -177,21 +309,21 @@ final Color crema2 = Color.fromARGB(0, 233, 218, 182);
 
             const SizedBox(height: 10),
 
-            // Botón de enviar
             Center(
               child: ElevatedButton(
                 onPressed: submit,
                 style: ElevatedButton.styleFrom(
-                  
-                  backgroundColor: Color.fromARGB(100, 158, 143, 47),
-                  foregroundColor: Color.fromARGB(100, 158, 143, 47),
+                  backgroundColor: const Color(0xFFF8836F),
+                  foregroundColor: Colors.white,
                   elevation: 0,
                   minimumSize: const Size(double.infinity, 50),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16),
                   ),
                 ),
-                child: const Text("Generar outfit", style: TextStyle(color: Colors.black),),
+                child: _isLoading
+                    ? const CircularProgressIndicator(color: Colors.white)
+                    : const Text("Generar outfit", style: TextStyle(color: Colors.black)),
               ),
             ),
           ],
@@ -219,8 +351,8 @@ final Color crema2 = Color.fromARGB(0, 233, 218, 182);
               label: Text(option),
               selected: selectedValue == option,
               onSelected: (selected) => onChanged(selected ? option : null),
-              selectedColor: Color.fromARGB(100, 158, 143, 47),
-              backgroundColor: Color.fromARGB(255, 253, 252, 246),
+              selectedColor: lightFrenchBeige,
+              backgroundColor: const Color.fromARGB(255, 253, 252, 246),
               labelStyle: TextStyle(
                 color: selectedValue == option ? Colors.black : Colors.black87,
               ),
@@ -236,32 +368,26 @@ final Color crema2 = Color.fromARGB(0, 233, 218, 182);
 
   Widget _buildColorSelection() {
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: 12,
+      runSpacing: 12,
       children: colorOptions.map((color) {
         final isSelected = selectedColors.contains(color);
         return GestureDetector(
-          onTap: () {
-            setState(() {
-              if (isSelected) {
-                selectedColors.remove(color);
-              } else {
-                selectedColors.add(color);
-              }
-            });
-          },
+          onTap: () => setState(() {
+            if (isSelected) selectedColors.remove(color);
+            else selectedColors.add(color);
+          }),
           child: Container(
-            width: 40,
-            height: 40,
+            width: 70,
+            height: 70,
             decoration: BoxDecoration(
               color: _getColorFromName(color),
               shape: BoxShape.circle,
-              border: 
-              Border.all(color: Colors.black, width: 2)
+              border: Border.all(color: Colors.black, width: 2),
             ),
             child: isSelected
-              ? const Icon(Icons.check, color: Color.fromARGB(255, 239, 216, 216), size: 20)
-              : null,
+                ? const Icon(Icons.check, color: Color.fromARGB(255, 239, 216, 216), size: 20)
+                : null,
           ),
         );
       }).toList(),
